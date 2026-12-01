@@ -1,0 +1,112 @@
+[
+  {
+    "id": 1,
+    "question": "Aşağıdakilerden hangisi Amerikalı rapçi Pitbull'un çıkardığı bir albümün adı DEĞİLDİR?",
+    "options": {
+      "A": "Vadi",
+      "B": "Miami'ye hoş geldiniz",
+      "C": "Küresel Isınma",
+      "D": "Armando"
+    },
+    "answer": "B"
+  },
+  {
+    "id": 2,
+    "question": "Hangi aktör TV Show Freaks and Geeks'te önemli bir karakter değildi?",
+    "options": {
+      "A": "Seth Rogen",
+      "B": "Jonah Tepesi",
+      "C": "James Franco",
+      "D": "Jason Segel"
+    },
+    "answer": "B"
+  },
+  {
+    "id": 3,
+    "question": "Şu anda insanoğlunun bildiği en büyük canlı organizma nedir?",
+    "options": {
+      "A": "Bal Mantarı",
+      "B": "Mavi Balina",
+      "C": "Sekoya Ağacı",
+      "D": "Mercan Resifi"
+    },
+    "answer": "A"
+  },
+  {
+    "id": 4,
+    "question": "1985 Toyota Corolla \"AE86\" hangi animenin kahraman arabasıydı?",
+    "options": {
+      "A": "Eski Sürücü",
+      "B": "Hayalet MF",
+      "C": "Wangan Gece Yarısı",
+      "D": "İlk D"
+    },
+    "answer": "D"
+  },
+  {
+    "id": 5,
+    "question": "Oyuncu \"Bastion\" video oyununda olduğu gibi hangi karakteri canlandırıyor?",
+    "options": {
+      "A": "Sırtlar",
+      "B": "Ziya",
+      "C": "Çocuk",
+      "D": "Zulf"
+    },
+    "answer": "C"
+  },
+  {
+    "id": 6,
+    "question": "Aşağıdaki programlama dillerinden hangisi düşük seviyeli bir dildir?",
+    "options": {
+      "A": "Python",
+      "B": "Pascal'ın",
+      "C": "C#",
+      "D": "Montaj"
+    },
+    "answer": "D"
+  },
+  {
+    "id": 7,
+    "question": "\"John Wick\" filminde John Wick neden emeklilikten çıkıyor?",
+    "options": {
+      "A": "Paraya ihtiyacı vardı",
+      "B": "Yüzüne yumruk atıldı",
+      "C": "Soyuldu",
+      "D": "Yavru köpeği öldürüldü, arabası çalındı"
+    },
+    "answer": "D"
+  },
+  {
+    "id": 8,
+    "question": "\"World of Warcraft\"ta hangi ejderha Lord Victor Nefarius'un insan kılığında görünüyor?",
+    "options": {
+      "A": "Nefarius",
+      "B": "Neltharion",
+      "C": "Nefarian",
+      "D": "Nefaran"
+    },
+    "answer": "C"
+  },
+  {
+    "id": 9,
+    "question": "Neptün'ün Yunanca adı...",
+    "options": {
+      "A": "Ares",
+      "B": "Apollon",
+      "C": "Zeus",
+      "D": "Poseidon"
+    },
+    "answer": "D"
+  },
+  {
+    "id": 10,
+    "question": "Polonya'nın para birimi nedir?",
+    "options": {
+      "A": "Rublesi",
+      "B": "Avro",
+      "C": "Zloti",
+      "D": "Kron"
+    },
+    "answer": "C"
+  }
+]

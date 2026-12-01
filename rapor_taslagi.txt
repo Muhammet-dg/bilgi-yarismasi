@@ -1,0 +1,213 @@
+================================================================================
+BİLGİSAYAR AĞLARI DÖNEM PROJESİ - KISA PROJE RAPORU TASLAĞI
+Konu: TCP Tabanlı Çok Oyunculu Bilgi Yarışması
+================================================================================
+
+Öğrenci Adı Soyadı : [Adınız Soyadınız]
+Öğrenci Numarası   : [Öğrenci Numaranız]
+Kullanılan Dil     : Python 3 (Yalnızca standart kütüphaneler: socket, threading, queue, json, time, tkinter)
+Dosyalar           : server.py, client.py, sorular.json
+
+--------------------------------------------------------------------------------
+1. SİSTEM MİMARİSİ
+--------------------------------------------------------------------------------
+Uygulama, merkezi yetkili sunucu (authoritative server) prensibiyle çalışan bir
+İstemci-Sunucu (Client-Server) mimarisine sahiptir. İletişim katmanında hiçbir
+hazır mesajlaşma veya oyun çatısı kullanılmadan doğrudan Python'ın standart
+`socket` modülü ile saf TCP (SOCK_STREAM, AF_INET) bağlantıları kurulmuştur.
+
+- Sunucu (`server.py`):
+  * Kullanıcının arayüzden girdiği port numarasında `0.0.0.0` arayüzünü dinler;
+    böylece hem aynı bilgisayardan (`127.0.0.1`) hem de aynı yerel ağdaki (LAN)
+    farklı bilgisayarlardan bağlantı kabul eder.
+  * Soruları `sorular.json` dosyasından yükler, tüm aktif oyunculara aynı sırayla
+    gönderir.
+  * Süreyi (her soru için 20 saniye), geçerli/geçersiz cevapları, puanlamayı
+    (doğru: 10 puan, yanlış/boş: 0 puan) ve sıralamayı tek yetkili kaynak olarak
+    yönetir.
+  * Kullanıcı arayüzünde yerel IP adresini, bağlı oyuncuları, anlık durumları
+    (Bağlı / Cevaplıyor / Cevapladı / Ayrıldı), canlı puan tablosunu ve olay
+    günlüğünü (log) gösterir.
+
+- İstemci (`client.py`):
+  * Giriş ekranında Sunucu IP, Port ve Kullanıcı Adı bilgilerini alarak TCP
+    bağlantısı başlatır.
+  * Bekleme odasında (lobi) katılan/ayrılan oyuncuları canlı olarak listeler.
+  * Yarışma başladığında soruyu, 20 saniyelik geri sayımı ve A-B-C-D seçenek
+    butonlarını gösterir. Seçim yapıldığında cevabı soru numarasıyla birlikte
+    sunucuya iletir ve ikinci tıklamayı önlemek için butonları kilitler.
+  * Her tur sonunda doğru cevabı, kendi sonucunu ve güncel puan tablosunu
+    gösterir; yarışma sonunda nihai sıralamayı ekrana yansıtır.
+
+--------------------------------------------------------------------------------
+2. SEÇİLEN EŞZAMANLILIK YÖNTEMİ (CONCURRENCY)
+--------------------------------------------------------------------------------
+Sunucuda çok sayıda istemciyi birbirini engellemeden yönetebilmek için Python'ın
+`threading` (çoklu iş parçacığı) modeli seçilmiştir:
+
+1. Ana İş Parçacığı (Main Thread): Tkinter masaüstü arayüzünü (GUI event loop)
+   çalıştırır.
+2. Bağlantı Kabul İş Parçacığı (`_accept_loop`): Dinleme soketinde `accept()`
+   çağrısı ile yeni TCP bağlantılarını bekler.
+3. İstemci İş Parçacıkları (`_handle_client`): Bağlanan her oyuncu için ayrı bir
+   daemon thread başlatılır. Böylece bir oyuncunun cevap vermemesi veya ağının
+   yavaşlaması diğer oyuncuları kesinlikle engellemez.
+4. Yarışma Döngüsü İş Parçacığı (`_game_loop`): Soruları sırayla gönderir, 20
+   saniyelik sayacı yönetir ve puan hesaplamasını yapar.
+
+Paylaşılan veri yapılarında (`players`, `socket_to_username`, `current_answers`,
+`round_open`) yarış durumunu (race condition) önlemek için `threading.Lock`
+kullanılmıştır. Tüm aktif oyuncular süre dolmadan cevap verdiğinde bekleme
+süresini anında sonlandırmak için `threading.Event` (`round_early_end`)
+kullanılmıştır. Tkinter iş parçacığı güvenli (thread-safe) olmadığı için arka plan thread'lerinden
+yapılan tüm arayüz güncellemeleri `queue.Queue` kuyruğuna eklenmekte ve ana
+thread tarafından `root.after(30, ...)` ile düzenli olarak işlenmektedir.
+
+--------------------------------------------------------------------------------
+3. MESAJ TÜRLERİ VE PROTOKOL YAPISI
+--------------------------------------------------------------------------------
+İstemci ve sunucu arasındaki tüm mesajlar `type` alanına sahip JSON nesneleridir:
+
+İstemciden Sunucuya:
+- `JOIN`   : {"type": "JOIN", "username": "Ali"}
+- `ANSWER` : {"type": "ANSWER", "question_id": 3, "option": "B"}
+  * Önemli: Cevap mesajında kullanıcı adı gönderilmez. Sunucu, bağlantının
+    geldiği soketi `socket_to_username` sözlüğünden sorgulayarak oyuncuyu
+    doğrudan soket üzerinden tanır. Ayrıca `question_id` alanı ile cevabın
+    yalnızca o an açık olan soruya ait olup olmadığı denetlenir.
+
+Sunucudan İstemciye:
+- `JOIN_OK`      : Katılım onayı ve kullanıcı adı.
+- `JOIN_ERROR`   : Reddedilme nedeni (aynı kullanıcı adı, yarışma başlamış vb.).
+- `PLAYER_LIST`  : Lobideki güncel oyuncu listesi (katılma/ayrılmalarda yayınlanır).
+- `QUESTION`     : Soru ID, soru sırası, soru metni, A-D şıkları ve süre (20 sn).
+- `ANSWER_ACK`   : Cevabın kabul edilip edilmediğine dair anlık sunucu bildirimi.
+- `ROUND_RESULT` : Doğru şık, oyuncunun cevabı, kazanılan puan ve güncel sıralama.
+- `GAME_OVER`    : Bitiş nedeni ve eşit puanlıların aynı sırayı paylaştığı
+                   nihai puan tablosu.
+
+--------------------------------------------------------------------------------
+4. TCP BAYT AKIŞI VE MESAJ SINIRLARININ BELİRLENMESİ
+--------------------------------------------------------------------------------
+TCP paket tabanlı değil, kesintisiz bir bayt akışı (byte stream) protokolüdür.
+Tek bir `recv()` çağrısı yarım bir mesaj getirebileceği gibi, birden fazla mesajı
+birleştirilmiş halde de getirebilir.
+
+Bu sorunu çözmek için Satır Sonu ile Ayrılmış JSON (Newline-Delimited JSON)
+yöntemi uygulanmıştır:
+- Gönderici taraf her JSON nesnesini tek satır olarak serileştirip sonuna `\n`
+  karakteri ekler ve UTF-8 baytlarına çevirerek `sendall()` ile gönderir.
+- Alıcı taraf her bağlantı için bir bayt tamponu (`buffer = b""`) tutar. Gelen
+  veriler tampona eklenir; tamponda `\n` bulunduğu sürece `split(b"\n", 1)` ile
+  tam mesajlar tek tek ayrıştırılır ve `json.loads()` ile çözülür. Eksik kalan
+  kısım sonraki `recv()` çağrısı için tamponda saklanır. Hatalı JSON mesajları
+  `try/except` ile yakalanarak uygulamanın çökmesi engellenir.
+
+--------------------------------------------------------------------------------
+5. YAPILAN DENEMELER VE SENARYOLAR
+--------------------------------------------------------------------------------
+(Not: Teslim edeceğiniz rapora aşağıdaki her testin ekran görüntüsünü ekleyiniz.)
+
+1. Çoklu Bağlantı ve Lobi Güncellemesi:
+   - Aynı yerel ağdaki 2 bilgisayar kullanılarak 1 sunucu ve 3 istemci bağlandı.
+   - Her katılımda lobi listesinin tüm istemcilerde anlık güncellendiği görüldü.
+   [EKRAN GÖRÜNTÜSÜ 1: Sunucu ve 3 istemcinin lobi ekranı]
+
+2. Aynı Kullanıcı Adı ve Geç Katılım Reddi:
+   - Zaten bağlı olan bir kullanıcı adıyla ikinci kez bağlanılmaya çalışıldığında
+     sunucunun `JOIN_ERROR` döndürerek bağlantıyı reddettiği doğrulandı.
+   - Yarışma başladıktan sonra bağlanmaya çalışan 4. istemcinin reddedildiği
+     görüldü.
+   [EKRAN GÖRÜNTÜSÜ 2: Aynı kullanıcı adı / yarışma başladı reddi]
+
+3. Cevaplama, Puanlama ve Erken Tur Bitişi:
+   - Doğru cevaba +10, yanlış ve cevapsız durumlara 0 puan verildiği doğrulandı.
+   - Tüm aktif oyuncular 20 saniye dolmadan cevap verdiğinde turun süreyi
+     beklemeden kapandığı gözlemlendi.
+   - Cevap verildikten sonra butonların kilitlendiği; sunucu tarafında da ikinci
+     cevapların, farklı soru ID'lerinin ve süre sonrası cevapların reddedildiği
+     sunucu loglarından doğrulandı.
+   [EKRAN GÖRÜNTÜSÜ 3: Soru ekranı, doğru/yanlış geri bildirimi ve puan tablosu]
+
+4. Oyuncu Ayrılması ve Nihai Sıralama:
+   - Yarışma ortasında bir istemci kapatıldığında sunucunun çökmediği, oyuncuyu
+     tabloda "Ayrıldı" olarak işaretleyip diğer oyuncularla devam ettiği görüldü.
+   - Eşit puana sahip oyuncuların nihai sıralamada aynı sırayı paylaştığı
+     doğrulandı.
+   [EKRAN GÖRÜNTÜSÜ 4: Ayrılan oyuncunun işaretlenmesi ve final sıralaması]
+
+--------------------------------------------------------------------------------
+6. KARŞILAŞILAN TEMEL SORUNLAR VE ÇÖZÜMLERİ
+--------------------------------------------------------------------------------
+- Sorun 1 (Tkinter Thread Güvenliği): Ağ dinleme iş parçacığından doğrudan
+  Tkinter bileşenlerini güncellemek veya `root.after` çağırmak arayüzün
+  çökmesine (`RuntimeError`) yol açabiliyordu.
+  Çözüm: Tüm UI güncellemeleri `queue.Queue` üzerinden kuyruklanıp ana thread'de
+  `root.after(30, ...)` ile işlenerek tam iş parçacığı güvenliği sağlandı.
+- Sorun 2 (Yarışma Ortasında Oyuncu Ayrılması): Bir oyuncu soruyu cevaplamadan
+  pencereyi kapattığında, diğer oyuncular cevap verse bile sunucu ayrılan
+  oyuncuyu bekleyebilirdi.
+  Çözüm: Bağlantı kesildiğinde oyuncu `active = False` yapılıp "Ayrıldı" olarak
+  işaretlendi ve kalan tüm aktif oyuncular cevapladıysa `round_early_end` olayı
+  tetiklenerek turun hemen bitmesi sağlandı. Aktif oyuncu kalmazsa yarışma
+  güvenli biçimde sonlandırıldı.
+- Sorun 3 (TCP Bayt Akışı): Arka arkaya gönderilen `JOIN_OK` ve `PLAYER_LIST`
+  mesajları tek `recv()` çağrısında birleşik gelebiliyordu.
+  Çözüm: `\n` ayırıcılı tampon (buffer) okuyucu ile birleşik ve parçalı paketler
+  sorunsuz ayrıştırıldı.
+
+--------------------------------------------------------------------------------
+7. YARARLANILAN KAYNAKLAR
+--------------------------------------------------------------------------------
+- Python 3 Resmi Dokümantasyonu: `socket`, `threading`, `json`, `tkinter` modülleri.
+
+
+================================================================================
+ANLATIM VİDEOSU İÇİN 2 DAKİKALIK KONUŞMA ÖZETİ
+================================================================================
+
+[00:00 - 00:20 | Giriş ve Mimari]
+"Merhaba, ben [Adınız Soyadınız]. Bilgisayar Ağları dersi dönem projem olan
+TCP Tabanlı Çok Oyunculu Bilgi Yarışması uygulamasını tanıtacağım. Projeyi
+Python ve yalnızca standart kütüphaneler olan socket, threading, json ve tkinter
+kullanarak geliştirdim; herhangi bir harici kütüphane gerektirmiyor. Sistemde
+bir sunucu (`server.py`), birden fazla istemci (`client.py`) ve 10 soruluk
+`sorular.json` dosyası bulunuyor."
+
+[00:20 - 00:50 | TCP Bağlantısı, Soketler ve Bayt Akışı]
+"Önce sunucu koduna bakalım. Sunucu, arayüzden girilen portta `0.0.0.0`
+adresini dinleyen bir TCP soketi açıyor; böylece yerel ağdaki diğer bilgisayarlar
+da sunucunun LAN IP adresiyle bağlanabiliyor. Bağlanan her istemci için ayrı
+bir bağlantı soketi oluşuyor.
+TCP bir bayt akışı olduğu için tek bir `recv` çağrısının tam bir mesaj
+getireceğini varsaymıyoruz. Bunun yerine tüm mesajları sonuna satır sonu
+karakteri (`\n`) eklenmiş UTF-8 JSON formatında gönderiyoruz. Alıcı tarafta
+ise bir bayt tamponu tutup `\n` karakterine göre bölerek mesaj sınırlarını net
+şekilde ayırıyoruz."
+
+[00:50 - 01:20 | Eşzamanlılık ve Oyuncu-Soket Eşleştirmesi]
+"Birden fazla oyuncuyu eşzamanlı yönetmek için `threading` kullandım. Yeni
+bağlantıları dinleyen bir thread, her oyuncu için ayrı bir `_handle_client`
+thread'i ve yarışma akışını yöneten bir `_game_loop` thread'i çalışıyor.
+Paylaşılan verileri `threading.Lock` ile korudum, Tkinter arayüzünü ise
+`root.after` ile güvenli şekilde güncelledim.
+Oyuncu `JOIN` mesajıyla bağlandığında sunucu aynı kullanıcı adını veya yarışma
+başladıktan sonraki katılımları reddediyor. Kabul edilen oyuncunun kullanıcı
+adını `socket_to_username` sözlüğünde doğrudan kendi soketiyle eşleştiriyorum.
+Bu sayede istemci cevap gönderirken yalnızca soru numarasını ve seçtiği şıkkı
+gönderiyor; kullanıcı adını tekrar yollamıyor, sunucu oyuncuyu soketten tanıyor."
+
+[01:20 - 01:50 | Süre, Puanlama ve Hata Toleransı]
+"Yarışma başladığında sunucu her soru için 20 saniyelik bir sayaç başlatıyor.
+Yalnızca o an açık olan sorunun numarasına ait, geçerli ve ilk cevap kabul
+ediliyor; ikinci cevaplar veya geç gelen cevaplar reddediliyor. Tüm aktif
+oyuncular cevap verdiğinde `threading.Event` tetikleniyor ve 20 saniye
+beklenmeden tur bitiriliyor. Doğru cevaba 10 puan veriliyor ve her tur sonunda
+doğru cevap ile güncel puan tablosu yayınlanıyor. Bir oyuncu bağlantıyı keserse
+uygulama çökmüyor; oyuncu tabloda 'Ayrıldı' olarak işaretleniyor ve yarışma
+diğer oyuncularla devam ediyor. Son soruda eşit puanlılar aynı sırayı paylaşıyor."
+
+[01:50 - 02:00 | Kapanış]
+"İstemci tarafında ise giriş ekranı, canlı lobi listesi, soru ve geri sayım
+ekranı ile kilitlenen A-B-C-D butonları yer alıyor. Dinlediğiniz için teşekkür
+ederim."
